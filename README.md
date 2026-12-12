@@ -1,139 +1,117 @@
-# SIA — Security Intelligence Agent (وكيل الذكاء الأمني)
+# SIA — منصة الذكاء والتقييم الأمني (Security Intelligence & Assessment)
 
-> **ملخص الفكرة ببساطة:**  
-> **SIA** هو برنامج بايثون يجمع معلومات أمنية عن أنظمة **مصرح لك بفحصها فقط**، ويحفظ الأدلة كما هي دون تعديل، ثم يرتّبها ويستعين بنموذج ذكاء اصطناعي محلي (`Ollama`) + قواعد ثابتة لاقتراح ملاحظات ونتائج أمنية **موثقة بالدليل**.
+> **الفكرة باختصار:**  
+> **SIA** منصة محلية متكاملة لإدارة وتنفيذ وتحليل التقييمات الأمنية **المصرح بها فقط**. تجمع بين بوابة أمان صارمة (`PolicyEngine`)، وحفظ الأدلة الخام ببصمة `SHA-256`، وتطبيع المخرجات، وقواعد تحليل حتمية قابلة للتفسير، مع واجهة ويب عربية (`React + TypeScript`) وقاعدة بيانات `PostgreSQL`.
 
----
-
-## 1. أين نحن الآن؟ (ما هو موجود فعلاً في المشروع)
-
-حتى الآن نحن في **المرحلة الأولى (Milestone 1)** فقط؛ أي أننا بنينا **"الأساس"** (هياكل البيانات + نظام السجلات)، ولم نبنِ بعد محرك الفحص أو الذكاء الاصطناعي.
-
-```mermaid
-flowchart LR
-    subgraph Built["تم بناؤه الآن (Milestone 1)"]
-        M["models/domain.py<br/>(عقود البيانات: Task, Evidence, Observation, Finding)"]
-        L["observability/logger.py<br/>(مسجل الأحداث مع إخفاء الأسرار)"]
-        T["tests/unit/<br/>(7 اختبارات للتحقق من الأساس)"]
-    end
-
-    subgraph Infra["أدوات مساعدة في الجذر"]
-        D["Dockerfile + nmap.ps1 + nmap.bat<br/>(تشغيل nmap داخل حاوية معزولة)"]
-    end
-
-    subgraph Planned["مخطط للمراحل القادمة (Milestones 2-7)"]
-        S["safety/ (بوابة الأمان والـ Allowlist)"]
-        ST["storage/ (مخزن الأدلة)"]
-        TL["tools/ + pipeline/ (الأدوات وتطبيع النتائج)"]
-        AI["intelligence/ + core/ (Ollama + حلقة الوكيل)"]
-    end
-
-    Built -. "الخطوة القادمة" .-> Planned
-```
+> [!IMPORTANT]
+> SIA مخصص حصراً للأصول التي تملكها أو تملك تفويضاً مكتوباً لاختبارها. السياسة الافتراضية هي المنع (`DENY`)، ولا يُنفذ أي استغلال أو هجمات DoS أو Brute-Force، ولا يُسمح للذكاء الاصطناعي بتشغيل أوامر Shell حرة.
 
 ---
 
-## 2. شرح كل ملف موجود حالياً ببساطة
-
-### أ) ملفات الجذر (المجلد الرئيسي `test/`)
-| الملف | وظيفته ببساطة |
-| :--- | :--- |
-| `.gitignore` | قائمة بالملفات التي **يمنع** رفعها إلى GitHub (مثل مجلد `scans/` وملفات كاش بايثون) حتى لا تنشر نتائج فحوصات حقيقية بالخطأ. |
-| `README.md` | هذا الملف؛ يشرح فكرة المشروع وهيكله للزوار ولك أنت. |
-| `Dockerfile` | وصفة جاهزة لإنشاء حاوية Docker فيها نظام Kali مصغّر وأداة `nmap` فقط. |
-| `nmap.ps1` و `nmap.bat` | سكربتان لتشغيل `nmap` داخل الحاوية بسهولة من Windows مع منع فحص الشبكات المحلية يدوياً. |
-
-### ب) ملفات التوجيه داخل `SIA/`
-| الملف | وظيفته ببساطة |
-| :--- | :--- |
-| `SIA/Agents.md` | "دستور المشروع": يحدد أننا نبني خطوة بخطوة، ونفصل الأدوات عن الـ LLM، ونختبر كل جزء. |
-| `SIA/security.md` | "القواعد الحمراء": ممنوع فحص أي هدف غير مصرح به، ممنوع تشغيل أوامر Shell حرة من الذكاء الاصطناعي. |
-| `SIA/add-tools/SKILLs.md` | دليل خطوات إضافة أي أداة فحص جديدة مستقبلاً بشكل منظم. |
-| `SIA/pyproject.toml` | بطاقة تعريف مشروع بايثون: يذكر اسم الحزمة `sia` والمكتبة الوحيدة المطلوبة حالياً (`pydantic`). |
-
-### ج) الكود الفعلي المكتوب حتى الآن (`SIA/src/sia/`)
-1. **`SIA/src/sia/models/domain.py`** — **أهم ملف حالياً**: يحتوي على 4 نماذج بيانات (Data Contracts).
-2. **`SIA/src/sia/observability/logger.py`** — **مسجل الأحداث الآمن**: يطبع ما يفعله النظام بصيغة `JSON` ويخفي كلمات المرور والمفاتيح تلقائياً.
-3. **`SIA/tests/unit/test_models.py` و `test_logger.py`** — **الاختبارات**: 7 اختبارات تتأكد أن القواعد المذكورة أعلاه لا تُكسر أبداً.
-
----
-
-## 3. كيف تفهم النماذج الأربعة في `domain.py`؟ (بمثال واقعي)
-
-تخيّل أنك تتحقق من بورتات موقع مصرح لك بفحصه (`example.com`). لو تركنا البرنامج يخلط كل شيء في نص واحد، فلن نعرف ما هي الحقيقة وما هو التخمين! لذلك فصلناها إلى **4 مراحل متسلسلة**:
+## 1. كيف يعمل النظام بتسلسل واضح؟ (دورة التقييم الكاملة)
 
 ```mermaid
 flowchart TD
-    T["1. Task (المهمة)<br/>النية: افحص بورتات example.com بأداة nmap"]
-    E["2. Evidence (الدليل الخام)<br/>المخرج الأصلي من nmap كما هو + بصمة SHA-256<br/>(ممنوع التعديل عليه نهائياً)"]
-    O["3. Observation (الملاحظة)<br/>حقيقة تقنية مستخلصة: البورت 443 مفتوح، الخدمة https<br/>(بدون رأي أو تخمين)"]
-    F["4. Finding (النتيجة / الاستنتاج)<br/>تقييم أمني: قد يكون هناك إعداد ضعيف، الثقة = 0.6<br/>مرتبط بـ evidence_id ويحتاج تحققاً"]
-
-    T --> E --> O --> F
-```
-
-### لماذا استخدمنا مكتبة `Pydantic` هنا؟
-اعتبر `Pydantic` مثل **"حارس بوابة صارم"** يقف أمام كل نموذج:
-- إذا حاول أي جزء في البرنامج (أو الـ LLM) إنشاء **`Finding`** بدون إرفاق **`evidence_ids`** ➔ **يرفضه فوراً** (لا يوجد استنتاج بدون دليل!).
-- إذا حاول تعديل **`Evidence`** بعد إنشائه ➔ **يرفضه فوراً** (لأنه مضبوط بـ `frozen=True`).
-- إذا حاول وضع درجة ثقة (`confidence`) أكبر من `1.0` أو أقل من `0.0` ➔ **يرفضه فوراً**.
-- إذا وضع بصمة `sha256_hash` ناقصة أو غير صحيحة ➔ **يرفضه فوراً**.
-
----
-
-## 4. كيف يعمل مسجل الأحداث الآمن (`logger.py`)؟
-
-عندما يطبع البرنامج سجلّاً للمراقبة، يمرّ النص عبر فلتر لإخفاء الأسرار:
-
-```mermaid
-flowchart LR
-    IN["رسالة فيها سر:<br/>token=my_secret_123"] --> RED["redact_secrets()<br/>تنظيف وإخفاء الأسرار"]
-    RED --> JSON["JsonFormatter<br/>تحويل لسطر JSON منظم"]
-    JSON --> OUT["المخرج الآمن:<br/>{level: INFO, message: token=[REDACTED]}"]
+    E["1. Engagement & Scope<br/>تعريف التقييم، مرجع التفويض، Allowlist، والاستثناءات"] --> P{"2. PolicyEngine<br/>هل الهدف مصرح به؟ وهل الفحص مسموح؟"}
+    P -- "مرفوض" --> R["رفض المهمة وتسجيل السبب في Audit Log"]
+    P -- "مسموح" --> O["3. ScanOrchestrator<br/>تشغيل الأدوات المعتمدة في الخلفية"]
+    O --> T["4. ToolRegistry<br/>DNS / CT / TLS / HTTP / Web Posture / Safe Nmap"]
+    T --> EV["5. EvidenceStore + SHA-256<br/>حفظ المخرج الخام على القرص + Metadata في PostgreSQL"]
+    EV --> N["6. NormalizationPipeline<br/>تحويل JSON / XML / CSV إلى Observations موحدة"]
+    N --> RE["7. RuleEngine<br/>تطبيق قواعد حتمية لإنتاج Findings مرتبطة بالدليل"]
+    RE --> UI["8. Web UI + Reports<br/>مراجعة النتائج، التحقق من البصمة، وتصدير HTML/JSON/CSV"]
 ```
 
 ---
 
-## 5. كيف ستعمل "حلقة الوكيل" لاحقاً عند اكتمال المراحل؟
+## 2. الفرق الجوهري بين المفاهيم الأساسية في SIA
 
-هذا هو المخطط الكامل الذي نبني له خطوة بخطوة:
+- **`Task` / `ToolExecution`**: نية تنفيذ أداة معينة على هدف محدد، تمر أولاً عبر `PolicyEngine` (لا تُشغّل أي أداة غير مسجلة).
+- **`Evidence` (الدليل الخام)**: المخرج الأصلي من الأداة كما هو على القرص مع بصمة `SHA-256` للتحقق من عدم التلاعب به.
+- **`Observation` (الملاحظة التقنية)**: حقيقة مستخلصة ومطبّعة من الدليل (مثلاً: منفذ مفتوح أو ترويسة HTTP) **بدون حكم أمني**.
+- **`Finding` (النتيجة الأمنية)**: تقييم مبني على قاعدة حتمية ومرتبط إجبارياً بـ `evidence_ids`، مع فصل **الخطورة (`Severity`)** عن **الثقة (`Confidence`)** و**حالة التحقق (`Validation Status`)**.
 
-```mermaid
-flowchart TD
-    A["1. تحديد الهدف المصرح به"] --> B["2. Planner: اقتراح Task جديدة"]
-    B --> C{"3. Policy Engine: هل المهمة مسموحة؟"}
-    C -- "مرفوضة" --> D["تسجيل الرفض والتوقف أو إعادة التخطيط"]
-    C -- "تحتاج موافقة" --> E["انتظار موافقة المستخدم"]
-    C -- "مسموحة" --> F["4. Executor: تشغيل الأداة المسجلة"]
-    F --> G["5. حفظ المخرج كـ Evidence غير قابل للتعديل"]
-    G --> H["6. Normalization: تحويل المخرج إلى Observation"]
-    H --> I["7. Evaluator: قواعد ثابتة + Ollama لإنتاج Finding"]
-    I --> J{"8. هل انتهت المهمة؟"}
-    J -- "لا" --> B
-    J -- "نعم" --> K["9. إخراج التقرير النهائي"]
+---
+
+## 3. هيكلة المشروع
+
+المشروع الموحد يقع داخل مجلد [`SIA/`](SIA/) ومرتب بوضوح حسب الدور:
+
+```text
+SIA/
+├── backend/                  # نواة Python + FastAPI + SQLAlchemy 2 + Alembic
+│   ├── src/sia/
+│   │   ├── api/              # واجهات REST API (FastAPI)
+│   │   ├── models/           # عقود Pydantic (Task, Evidence, Observation, Finding)
+│   │   ├── database/         # نماذج SQLAlchemy ORM واتصال PostgreSQL
+│   │   ├── safety/           # PolicyEngine, ScopeValidator, Exclusions, Resolved-IP check
+│   │   ├── tools/            # BaseTool, ToolRegistry, وأدوات الفحص المستقلة
+│   │   ├── pipeline/         # NormalizationPipeline (JSON / XML / CSV)
+│   │   ├── intelligence/     # RuleEngine (تحليل حتمي قابل للتفسير)
+│   │   ├── execution/        # ScanProfiles و ScanOrchestrator (Background Worker)
+│   │   ├── reporting/        # تصدير التقارير (HTML عربي RTL / JSON / CSV)
+│   │   ├── storage/          # EvidenceStore (حفظ الخام + SHA-256)
+│   │   └── observability/    # JSON Logger مع إخفاء الأسرار (Secret Redaction)
+│   ├── migrations/           # هجرات Alembic لقاعدة البيانات
+│   └── tests/                # اختبارات الوحدة والتكامل (Unit + E2E API Tests)
+├── frontend/                 # واجهة React + TypeScript + Vite (عربية RTL)
+├── docs/                     # المواصفات، تدقيق الحالة، الحدود المعروفة، وخريطة الدمج
+├── infra/                    # Dockerfile لحاوية kali-nmap وسكربتات Nmap المقيدة بالـ Allowlist
+├── compose.yaml              # ربط حاوية PostgreSQL الحالية (aegis-postgres)
+├── .env.example              # نموذج متغيرات البيئة المحلية (بدون أسرار)
+└── README.md                 # دليل التشغيل السريع داخل SIA
 ```
 
 ---
 
-## 6. خارطة طريق المراحل (Milestones)
+## 4. ملفات الفحص المتوفرة (Scan Profiles)
 
-- [x] **Milestone 1**: تأسيس المشروع + النماذج الأربعة (`Task`, `Evidence`, `Observation`, `Finding`) + المسجّل الآمن.
-- [ ] **Milestone 2**: بوابة الأمان (`ScopeValidator` و`PolicyEngine`) لمنع فحص أي هدف خارج القائمة المصرح بها.
-- [ ] **Milestone 3**: واجهة الأدوات الموحدة (`BaseTool`)، السجل المركزي (`ToolRegistry`)، ومخزن الأدلة (`EvidenceStore`).
-- [ ] **Milestone 4**: أول أداة فحص حقيقية + محوّل الصيغ (`XML`, `JSON`, `CSV` ➔ `Observation`).
-- [ ] **Milestone 5**: ربط الذكاء المحلي (`Ollama`) + محرك القواعد (`RuleEngine`).
-- [ ] **Milestone 6**: ربط كل ما سبق في حلقة الوكيل (`AgentLoop`) وتشغيلها من الطرفية.
-- [ ] **Milestone 7**: محول تصدير التقارير + اختبارات شاملة.
+| المعرف | الوصف | مستوى الأثر |
+| :--- | :--- | :--- |
+| **`passive-recon`** | استطلاع DNS (`A/AAAA/NS/MX/TXT`) + النطاقات الفرعية من `crt.sh` دون لمس خادم الهدف. | `PASSIVE_EXTERNAL` |
+| **`tls-posture`** | فحص شهادة SSL/TLS ونسخة البروتوكول والأسماء البديلة (`SANs`). | `ACTIVE_LOW_IMPACT` |
+| **`web-baseline`** | فحص DNS + TLS + ترويسات الأمان (`HSTS`, `CSP`, `XFO`) + `CORS` + الكوكيز + مسارات تكوينية محددة. | `ACTIVE_LOW_IMPACT` |
+| **`safe_tcp_baseline`** | فحص منافذ TCP محددة عبر حاوية `kali-nmap:latest` المعزولة (يتطلب تفعيل `allow_active_scans`). | `ACTIVE` |
 
 ---
 
-## 7. كيف تتأكد بنفسك أن الكود الحالي يعمل؟
+## 5. متطلبات التشغيل والأوامر (PowerShell)
 
-من داخل المجلد الرئيسي للمشروع، شغّل هذين السطرين في PowerShell:
+### المتطلبات
+- **Python 3.11+**، **Node.js 20+**، و**Docker Desktop**.
 
+### 1) قاعدة البيانات (`PostgreSQL`) وتطبيق الهجرات
 ```powershell
-$env:PYTHONPATH = "SIA\src"
-python -m unittest discover -s SIA\tests\unit -v
+cd SIA
+docker compose -p aegis-security-assessment -f compose.yaml up -d db
+cd backend
+python -m alembic upgrade head
 ```
 
-ستشاهد نجاح **7 اختبارات** تتحقق من أن النماذج ترفض البيانات الخاطئة وأن المسجّل يخفي الأسرار.
+### 2) تشغيل Backend API (`http://127.0.0.1:8000`)
+```powershell
+cd SIA\backend
+$env:PYTHONPATH = "src"
+python -m uvicorn sia.api.app:app --host 127.0.0.1 --port 8000
+```
+
+### 3) تشغيل Frontend (`http://127.0.0.1:5173`)
+```powershell
+cd SIA\frontend
+npm install
+npm run dev
+```
+
+### 4) تشغيل الاختبارات
+```powershell
+cd SIA\backend
+$env:PYTHONPATH = "src"
+python -m unittest discover -s tests -v
+```
+
+---
+
+## 6. الحالة الحالية وما هو قادم
+
+- **مكتمل ويعمل الآن:** Backend FastAPI + PostgreSQL (`Alembic`) + 6 أدوات + 4 Scan Profiles + Normalization + RuleEngine + واجهة عربية RTL كاملة (Dashboard, Engagements/Scope, Assets, New Scan, Scan Monitor, Findings, Evidence Viewer with SHA-256 Verify, Reports HTML/JSON/CSV, Learn/Explain, Global Search).
+- **مؤجل لما بعد MVP:** ربط نموذج ذكاء محلي (`OllamaProvider`) بجانب القواعد الحتمية، وصلاحيات المستخدمين المتعددة (`RBAC`)، وتكاملات `OWASP ZAP` / `Trivy` / `Semgrep`. راجع [`SIA/docs/KNOWN_LIMITATIONS.md`](SIA/docs/KNOWN_LIMITATIONS.md) للتفاصيل.
