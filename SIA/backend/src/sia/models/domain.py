@@ -31,9 +31,14 @@ class TaskStatus(str, Enum):
     """Lifecycle states for an agent task."""
 
     PROPOSED = "proposed"
+    VALIDATING_SCOPE = "validating_scope"
     APPROVED = "approved"
     REJECTED = "rejected"
+    QUEUED = "queued"
     RUNNING = "running"
+    PARTIAL = "partial"
+    CANCEL_REQUESTED = "cancel_requested"
+    CANCELLED = "cancelled"
     COMPLETED = "completed"
     FAILED = "failed"
 
@@ -99,6 +104,9 @@ class Evidence(BaseModel):
     raw_format: RawFormat
     storage_uri: str = Field(..., min_length=1)
     sha256_hash: str = Field(..., min_length=64, max_length=64)
+    size_bytes: int | None = None
+    media_type: str | None = None
+    tool_version: str | None = None
     collected_at: datetime = Field(default_factory=_utc_now)
     immutable: Literal[True] = True
 
@@ -134,6 +142,10 @@ class Finding(BaseModel):
     evidence_ids: list[str] = Field(..., min_length=1)
     observation_ids: list[str] = Field(default_factory=list)
     reasoning_source: ReasoningSource
+    rule_id: str | None = None
+    rule_version: str | None = None
+    validation_status: str = "unverified"
+    finding_status: str = "open"
     requires_verification: bool = True
     verification_notes: str | None = None
     created_at: datetime = Field(default_factory=_utc_now)

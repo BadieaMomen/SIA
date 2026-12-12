@@ -1,116 +1,139 @@
-# SIA — Security Intelligence Agent
+# SIA — Security Intelligence Agent (وكيل الذكاء الأمني)
 
-**SIA** is a modular, educational, and extensible AI Agent system for **authorized security information gathering, evidence preservation, and vulnerability intelligence**.
-
-> [!IMPORTANT]
-> SIA is designed strictly for **authorized security assessments**. It enforces explicit target allowlists, prohibits arbitrary shell execution by the LLM, and performs no exploitation or destructive actions.
+> **ملخص الفكرة ببساطة:**  
+> **SIA** هو برنامج بايثون يجمع معلومات أمنية عن أنظمة **مصرح لك بفحصها فقط**، ويحفظ الأدلة كما هي دون تعديل، ثم يرتّبها ويستعين بنموذج ذكاء اصطناعي محلي (`Ollama`) + قواعد ثابتة لاقتراح ملاحظات ونتائج أمنية **موثقة بالدليل**.
 
 ---
 
-## Project Structure
+## 1. أين نحن الآن؟ (ما هو موجود فعلاً في المشروع)
 
-```text
-.
-├── README.md                    # Main project documentation
-├── .gitignore                   # Excludes scan outputs, evidence, and Python cache
-├── Dockerfile                   # Isolated Kali Linux + Nmap container image
-├── nmap.bat / nmap.ps1          # Helper scripts for running containerized Nmap manually
-├── scans/                       # Local output directory for Nmap scans (git-ignored)
-└── SIA/                         # Core Security Intelligence Agent Python package
-    ├── pyproject.toml           # Package metadata & minimal dependencies (pydantic)
-    ├── Agents.md                # Engineering & learning principles
-    ├── security.md              # Mandatory security rules
-    ├── add-tools/SKILLs.md      # Guide for adding new independent tools
-    ├── src/sia/
-    │   ├── models/              # Pydantic contracts: Task, Evidence, Observation, Finding
-    │   ├── observability/       # Structured JSON logger with automatic secret redaction
-    │   ├── safety/              # [Planned] ScopeValidator, PolicyEngine, execution limits
-    │   ├── storage/             # [Planned] Immutable EvidenceStore (SHA-256)
-    │   ├── tools/               # [Planned] BaseTool interface, ToolRegistry, independent tools
-    │   ├── pipeline/            # [Planned] Normalization pipeline (XML, JSON, CSV -> Observation)
-    │   ├── intelligence/        # [Planned] Provider-agnostic LLMProvider (Ollama) + RuleEngine
-    │   ├── core/                # [Planned] Explicit AgentLoop (Plan -> Policy -> Execute -> Evaluate)
-    │   └── adapters/            # [Planned] Integration adapter for external reporting systems
-    └── tests/
-        └── unit/                # Unit tests for core contracts and components
+حتى الآن نحن في **المرحلة الأولى (Milestone 1)** فقط؛ أي أننا بنينا **"الأساس"** (هياكل البيانات + نظام السجلات)، ولم نبنِ بعد محرك الفحص أو الذكاء الاصطناعي.
+
+```mermaid
+flowchart LR
+    subgraph Built["تم بناؤه الآن (Milestone 1)"]
+        M["models/domain.py<br/>(عقود البيانات: Task, Evidence, Observation, Finding)"]
+        L["observability/logger.py<br/>(مسجل الأحداث مع إخفاء الأسرار)"]
+        T["tests/unit/<br/>(7 اختبارات للتحقق من الأساس)"]
+    end
+
+    subgraph Infra["أدوات مساعدة في الجذر"]
+        D["Dockerfile + nmap.ps1 + nmap.bat<br/>(تشغيل nmap داخل حاوية معزولة)"]
+    end
+
+    subgraph Planned["مخطط للمراحل القادمة (Milestones 2-7)"]
+        S["safety/ (بوابة الأمان والـ Allowlist)"]
+        ST["storage/ (مخزن الأدلة)"]
+        TL["tools/ + pipeline/ (الأدوات وتطبيع النتائج)"]
+        AI["intelligence/ + core/ (Ollama + حلقة الوكيل)"]
+    end
+
+    Built -. "الخطوة القادمة" .-> Planned
 ```
 
 ---
 
-## The Agent Loop
+## 2. شرح كل ملف موجود حالياً ببساطة
 
-SIA uses an explicit, state-driven **Agent Loop** rather than an unconstrained LLM chat loop:
+### أ) ملفات الجذر (المجلد الرئيسي `test/`)
+| الملف | وظيفته ببساطة |
+| :--- | :--- |
+| `.gitignore` | قائمة بالملفات التي **يمنع** رفعها إلى GitHub (مثل مجلد `scans/` وملفات كاش بايثون) حتى لا تنشر نتائج فحوصات حقيقية بالخطأ. |
+| `README.md` | هذا الملف؛ يشرح فكرة المشروع وهيكله للزوار ولك أنت. |
+| `Dockerfile` | وصفة جاهزة لإنشاء حاوية Docker فيها نظام Kali مصغّر وأداة `nmap` فقط. |
+| `nmap.ps1` و `nmap.bat` | سكربتان لتشغيل `nmap` داخل الحاوية بسهولة من Windows مع منع فحص الشبكات المحلية يدوياً. |
+
+### ب) ملفات التوجيه داخل `SIA/`
+| الملف | وظيفته ببساطة |
+| :--- | :--- |
+| `SIA/Agents.md` | "دستور المشروع": يحدد أننا نبني خطوة بخطوة، ونفصل الأدوات عن الـ LLM، ونختبر كل جزء. |
+| `SIA/security.md` | "القواعد الحمراء": ممنوع فحص أي هدف غير مصرح به، ممنوع تشغيل أوامر Shell حرة من الذكاء الاصطناعي. |
+| `SIA/add-tools/SKILLs.md` | دليل خطوات إضافة أي أداة فحص جديدة مستقبلاً بشكل منظم. |
+| `SIA/pyproject.toml` | بطاقة تعريف مشروع بايثون: يذكر اسم الحزمة `sia` والمكتبة الوحيدة المطلوبة حالياً (`pydantic`). |
+
+### ج) الكود الفعلي المكتوب حتى الآن (`SIA/src/sia/`)
+1. **`SIA/src/sia/models/domain.py`** — **أهم ملف حالياً**: يحتوي على 4 نماذج بيانات (Data Contracts).
+2. **`SIA/src/sia/observability/logger.py`** — **مسجل الأحداث الآمن**: يطبع ما يفعله النظام بصيغة `JSON` ويخفي كلمات المرور والمفاتيح تلقائياً.
+3. **`SIA/tests/unit/test_models.py` و `test_logger.py`** — **الاختبارات**: 7 اختبارات تتأكد أن القواعد المذكورة أعلاه لا تُكسر أبداً.
+
+---
+
+## 3. كيف تفهم النماذج الأربعة في `domain.py`؟ (بمثال واقعي)
+
+تخيّل أنك تتحقق من بورتات موقع مصرح لك بفحصه (`example.com`). لو تركنا البرنامج يخلط كل شيء في نص واحد، فلن نعرف ما هي الحقيقة وما هو التخمين! لذلك فصلناها إلى **4 مراحل متسلسلة**:
 
 ```mermaid
 flowchart TD
-    A["1. Goal & Scope Init"] --> B["2. Planner (Propose Task)"]
-    B --> C{"3. Policy Engine Check"}
-    C -- "Denied" --> D["Record Rejection & Re-plan / Stop"]
-    C -- "Needs Human Approval" --> E["Pause for Explicit Approval"]
-    C -- "Approved" --> F["4. Executor (Run Tool from Registry)"]
-    F --> G["5. Save Immutable Evidence (Raw + SHA256)"]
-    G --> H["6. Normalization Pipeline (JSON/XML/CSV -> Observation)"]
-    H --> I["7. Evaluator (RuleEngine + LLM Reasoning -> Findings)"]
-    I --> J{"8. Goal Met or Max Steps?"}
-    J -- "No" --> B
-    J -- "Yes" --> K["9. Export via Reporting Adapter"]
+    T["1. Task (المهمة)<br/>النية: افحص بورتات example.com بأداة nmap"]
+    E["2. Evidence (الدليل الخام)<br/>المخرج الأصلي من nmap كما هو + بصمة SHA-256<br/>(ممنوع التعديل عليه نهائياً)"]
+    O["3. Observation (الملاحظة)<br/>حقيقة تقنية مستخلصة: البورت 443 مفتوح، الخدمة https<br/>(بدون رأي أو تخمين)"]
+    F["4. Finding (النتيجة / الاستنتاج)<br/>تقييم أمني: قد يكون هناك إعداد ضعيف، الثقة = 0.6<br/>مرتبط بـ evidence_id ويحتاج تحققاً"]
+
+    T --> E --> O --> F
+```
+
+### لماذا استخدمنا مكتبة `Pydantic` هنا؟
+اعتبر `Pydantic` مثل **"حارس بوابة صارم"** يقف أمام كل نموذج:
+- إذا حاول أي جزء في البرنامج (أو الـ LLM) إنشاء **`Finding`** بدون إرفاق **`evidence_ids`** ➔ **يرفضه فوراً** (لا يوجد استنتاج بدون دليل!).
+- إذا حاول تعديل **`Evidence`** بعد إنشائه ➔ **يرفضه فوراً** (لأنه مضبوط بـ `frozen=True`).
+- إذا حاول وضع درجة ثقة (`confidence`) أكبر من `1.0` أو أقل من `0.0` ➔ **يرفضه فوراً**.
+- إذا وضع بصمة `sha256_hash` ناقصة أو غير صحيحة ➔ **يرفضه فوراً**.
+
+---
+
+## 4. كيف يعمل مسجل الأحداث الآمن (`logger.py`)؟
+
+عندما يطبع البرنامج سجلّاً للمراقبة، يمرّ النص عبر فلتر لإخفاء الأسرار:
+
+```mermaid
+flowchart LR
+    IN["رسالة فيها سر:<br/>token=my_secret_123"] --> RED["redact_secrets()<br/>تنظيف وإخفاء الأسرار"]
+    RED --> JSON["JsonFormatter<br/>تحويل لسطر JSON منظم"]
+    JSON --> OUT["المخرج الآمن:<br/>{level: INFO, message: token=[REDACTED]}"]
 ```
 
 ---
 
-## Data Contracts & Traceability
+## 5. كيف ستعمل "حلقة الوكيل" لاحقاً عند اكتمال المراحل؟
 
-Every conclusion in SIA must be traceable back to raw, unmodified tool output:
+هذا هو المخطط الكامل الذي نبني له خطوة بخطوة:
 
-`Finding` ➔ `Observation` ➔ `Evidence` ➔ `Task`
-
-| Model | Purpose | Key Guarantees |
-| :--- | :--- | :--- |
-| **`Task`** | Represents a planned unit of work | Tracks lifecycle (`proposed` → `approved`/`rejected` → `running` → `completed`/`failed`) |
-| **`Evidence`** | Immutable reference to raw tool output | `frozen=True`, `immutable=True`, validated 64-char `sha256_hash` |
-| **`Observation`** | Normalized technical fact | Extracted from `Evidence` without security opinion/inference |
-| **`Finding`** | Security inference or hypothesis | Requires non-empty `evidence_ids`, bounded `confidence` (`0.0`–`1.0`), and `requires_verification` |
-
----
-
-## Security Boundaries
-
-1. **Explicit Allowlist (`ScopeValidator`)**: Only explicitly authorized targets are scanned; everything else is rejected.
-2. **No Arbitrary Shell Execution**: The LLM selects a registered tool name and structured arguments only—never `bash` or `powershell` commands.
-3. **Non-Bypassable Policy Gate**: Every `Task` must pass `PolicyEngine` before execution. The LLM cannot modify security policies.
-4. **Untrusted Data Isolation**: External outputs (banners, HTTP headers, scan results) are treated as untrusted data to mitigate prompt injection.
-5. **Version != Vulnerability**: An old software version alone is never treated as proof of an exploitable vulnerability.
+```mermaid
+flowchart TD
+    A["1. تحديد الهدف المصرح به"] --> B["2. Planner: اقتراح Task جديدة"]
+    B --> C{"3. Policy Engine: هل المهمة مسموحة؟"}
+    C -- "مرفوضة" --> D["تسجيل الرفض والتوقف أو إعادة التخطيط"]
+    C -- "تحتاج موافقة" --> E["انتظار موافقة المستخدم"]
+    C -- "مسموحة" --> F["4. Executor: تشغيل الأداة المسجلة"]
+    F --> G["5. حفظ المخرج كـ Evidence غير قابل للتعديل"]
+    G --> H["6. Normalization: تحويل المخرج إلى Observation"]
+    H --> I["7. Evaluator: قواعد ثابتة + Ollama لإنتاج Finding"]
+    I --> J{"8. هل انتهت المهمة؟"}
+    J -- "لا" --> B
+    J -- "نعم" --> K["9. إخراج التقرير النهائي"]
+```
 
 ---
 
-## Milestones
+## 6. خارطة طريق المراحل (Milestones)
 
-- [x] **Milestone 1**: Project foundation, Pydantic domain models (`Task`, `Evidence`, `Observation`, `Finding`), and structured JSON logging with secret redaction.
-- [ ] **Milestone 2**: `ScopeValidator` & `PolicyEngine` (allowlists, impact levels, execution limits).
-- [ ] **Milestone 3**: `BaseTool`, `ToolRegistry`, and immutable `EvidenceStore`.
-- [ ] **Milestone 4**: First independent tool (Dockerized `nmap` wrapper) & `Normalization Pipeline` (`XML`, `JSON`, `CSV`).
-- [ ] **Milestone 5**: Provider-independent `LLMProvider` (`OllamaProvider`) + deterministic `RuleEngine`.
-- [ ] **Milestone 6**: Full `AgentLoop` & CLI runner.
-- [ ] **Milestone 7**: `ReportingAdapter` & end-to-end integration tests.
+- [x] **Milestone 1**: تأسيس المشروع + النماذج الأربعة (`Task`, `Evidence`, `Observation`, `Finding`) + المسجّل الآمن.
+- [ ] **Milestone 2**: بوابة الأمان (`ScopeValidator` و`PolicyEngine`) لمنع فحص أي هدف خارج القائمة المصرح بها.
+- [ ] **Milestone 3**: واجهة الأدوات الموحدة (`BaseTool`)، السجل المركزي (`ToolRegistry`)، ومخزن الأدلة (`EvidenceStore`).
+- [ ] **Milestone 4**: أول أداة فحص حقيقية + محوّل الصيغ (`XML`, `JSON`, `CSV` ➔ `Observation`).
+- [ ] **Milestone 5**: ربط الذكاء المحلي (`Ollama`) + محرك القواعد (`RuleEngine`).
+- [ ] **Milestone 6**: ربط كل ما سبق في حلقة الوكيل (`AgentLoop`) وتشغيلها من الطرفية.
+- [ ] **Milestone 7**: محول تصدير التقارير + اختبارات شاملة.
 
 ---
 
-## Running Tests
+## 7. كيف تتأكد بنفسك أن الكود الحالي يعمل؟
 
-From the repository root:
+من داخل المجلد الرئيسي للمشروع، شغّل هذين السطرين في PowerShell:
 
 ```powershell
 $env:PYTHONPATH = "SIA\src"
 python -m unittest discover -s SIA\tests\unit -v
 ```
 
----
-
-## Containerized Nmap Helper (Infrastructure)
-
-The root directory includes a Dockerized `nmap` setup (`Dockerfile`, `nmap.ps1`, `nmap.bat`) that blocks local/private targets by default and writes outputs to `scans/` (git-ignored). In **Milestone 4**, SIA will wrap this isolated container as an independent tool behind the `PolicyEngine`.
-
-```powershell
-# Example manual usage (outputs saved in scans/)
-.\nmap.bat -sV -sC -oX /scans/result.xml example.com
-```
+ستشاهد نجاح **7 اختبارات** تتحقق من أن النماذج ترفض البيانات الخاطئة وأن المسجّل يخفي الأسرار.
